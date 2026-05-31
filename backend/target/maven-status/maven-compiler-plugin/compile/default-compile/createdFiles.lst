@@ -1,0 +1,4 @@
+com\example\parking\ParkingSpot.class
+com\example\parking\ParkingSpotRepository.class
+com\example\parking\ParkingSpotController.class
+com\example\parking\ParkingApplication.class
