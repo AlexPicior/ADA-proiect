@@ -6,12 +6,16 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/reservations")
+@CrossOrigin(origins = "*")
 public class ReservationController {
     @Autowired
     private ReservationRepository repo;
 
     @GetMapping
-    public List<Reservation> getAll() {
+    public List<Reservation> getAll(@RequestParam(required = false) Long userId) {
+        if (userId != null) {
+            return repo.findByUserId(userId);
+        }
         return repo.findAll();
     }
 

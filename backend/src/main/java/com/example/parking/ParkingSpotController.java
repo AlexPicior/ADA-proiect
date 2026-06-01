@@ -7,6 +7,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/parking-spots")
+@CrossOrigin(origins = "*")
 public class ParkingSpotController {
     @Autowired
     private ParkingSpotRepository repo;

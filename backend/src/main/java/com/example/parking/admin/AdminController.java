@@ -6,6 +6,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/admins")
+@CrossOrigin(origins = "*")
 public class AdminController {
     @Autowired
     private AdminRepository repo;

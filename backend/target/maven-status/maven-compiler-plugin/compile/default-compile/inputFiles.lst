@@ -1,4 +1,20 @@
-C:\UserData\git_ws\Paula Sinoi P3\backend\src\main\java\com\example\parking\ParkingSpotController.java
-C:\UserData\git_ws\Paula Sinoi P3\backend\src\main\java\com\example\parking\ParkingApplication.java
-C:\UserData\git_ws\Paula Sinoi P3\backend\src\main\java\com\example\parking\ParkingSpotRepository.java
-C:\UserData\git_ws\Paula Sinoi P3\backend\src\main\java\com\example\parking\ParkingSpot.java
+C:\Users\Anda\Git-projects\ADA\backend\src\main\java\com\example\parking\ai\AIController.java
+C:\Users\Anda\Git-projects\ADA\backend\src\main\java\com\example\parking\notification\NotificationController.java
+C:\Users\Anda\Git-projects\ADA\backend\src\main\java\com\example\parking\ParkingSpotRepository.java
+C:\Users\Anda\Git-projects\ADA\backend\src\main\java\com\example\parking\ParkingSpotController.java
+C:\Users\Anda\Git-projects\ADA\backend\src\main\java\com\example\parking\admin\AdminController.java
+C:\Users\Anda\Git-projects\ADA\backend\src\main\java\com\example\parking\WebConfig.java
+C:\Users\Anda\Git-projects\ADA\backend\src\main\java\com\example\parking\ParkingApplication.java
+C:\Users\Anda\Git-projects\ADA\backend\src\main\java\com\example\parking\admin\Admin.java
+C:\Users\Anda\Git-projects\ADA\backend\src\main\java\com\example\parking\notification\Notification.java
+C:\Users\Anda\Git-projects\ADA\backend\src\main\java\com\example\parking\sync\SyncController.java
+C:\Users\Anda\Git-projects\ADA\backend\src\main\java\com\example\parking\user\UserRepository.java
+C:\Users\Anda\Git-projects\ADA\backend\src\main\java\com\example\parking\ParkingSpot.java
+C:\Users\Anda\Git-projects\ADA\backend\src\main\java\com\example\parking\reservation\Reservation.java
+C:\Users\Anda\Git-projects\ADA\backend\src\main\java\com\example\parking\ai\AIService.java
+C:\Users\Anda\Git-projects\ADA\backend\src\main\java\com\example\parking\reservation\ReservationRepository.java
+C:\Users\Anda\Git-projects\ADA\backend\src\main\java\com\example\parking\admin\AdminRepository.java
+C:\Users\Anda\Git-projects\ADA\backend\src\main\java\com\example\parking\notification\NotificationRepository.java
+C:\Users\Anda\Git-projects\ADA\backend\src\main\java\com\example\parking\user\UserController.java
+C:\Users\Anda\Git-projects\ADA\backend\src\main\java\com\example\parking\user\User.java
+C:\Users\Anda\Git-projects\ADA\backend\src\main\java\com\example\parking\reservation\ReservationController.java
