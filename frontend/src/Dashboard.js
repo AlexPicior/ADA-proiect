@@ -3,6 +3,7 @@ import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
 import MapView from './MapView';
 import { apiBaseUrl } from './config';
+import { fallbackSpots } from './spotData';
 
 function Dashboard() {
   const navigate = useNavigate();
@@ -11,7 +12,32 @@ function Dashboard() {
   const [recommendation, setRecommendation] = useState(null);
   const [user, setUser] = useState(null);
   const [message, setMessage] = useState('');
+  const [reservationDialogOpen, setReservationDialogOpen] = useState(false);
+  const [reservationSpot, setReservationSpot] = useState(null);
+  const [reservationData, setReservationData] = useState({
+    name: '',
+    email: '',
+    startTime: '',
+    endTime: '',
+    paymentMethod: 'card',
+    cardNumber: ''
+  });
+  const [reservationError, setReservationError] = useState('');
   const baseUrl = apiBaseUrl;
+
+  const augmentSpots = (rawSpots) => {
+    const spotsToUse = rawSpots.length > 0 ? rawSpots : fallbackSpots;
+    return spotsToUse.map(spot => {
+      const totalCount = Math.max(4, Math.floor(Math.random() * 6) + 4);
+      const availableCount = Math.floor(Math.random() * (totalCount + 1));
+      return {
+        ...spot,
+        totalCount,
+        availableCount,
+        status: availableCount > 0 ? 'Available' : 'Full'
+      };
+    });
+  };
 
   useEffect(() => {
     const saved = localStorage.getItem('parkingUser');
@@ -32,7 +58,8 @@ function Dashboard() {
           axios.get(`${baseUrl}/api/parking-spots`),
           axios.get(`${baseUrl}/api/notifications/user/${user.id}`)
         ]);
-        setSpots(spotsRes.data);
+        const loadedSpots = spotsRes.data || [];
+        setSpots(augmentSpots(loadedSpots));
         setNotifications(notificationsRes.data);
       } catch (err) {
         const detail = err.response?.data?.message || err.message || 'Unable to load dashboard data.';
@@ -48,21 +75,71 @@ function Dashboard() {
     navigate('/');
   };
 
-  const handleReserve = async (spot) => {
+  const openReservationForm = (spot) => {
     if (!user) return;
-    setMessage('');
+    const now = new Date();
+    const later = new Date(now.getTime() + 60 * 60 * 1000);
+    setReservationSpot(spot);
+    setReservationError('');
+    setReservationData({
+      name: user.username || user.displayName || '',
+      email: user.email || '',
+      startTime: now.toISOString().slice(0, 16),
+      endTime: later.toISOString().slice(0, 16),
+      paymentMethod: 'card',
+      cardNumber: ''
+    });
+    setReservationDialogOpen(true);
+  };
+
+  const closeReservationForm = () => {
+    setReservationDialogOpen(false);
+    setReservationSpot(null);
+    setReservationError('');
+  };
+
+  const handleReservationChange = (event) => {
+    const { name, value } = event.target;
+    setReservationData(prev => ({ ...prev, [name]: value }));
+  };
+
+  const handleReservationSubmit = async (event) => {
+    event.preventDefault();
+    if (!reservationSpot || !user) return;
+    setReservationError('');
+
+    const start = new Date(reservationData.startTime);
+    const end = new Date(reservationData.endTime);
+    if (isNaN(start.getTime()) || isNaN(end.getTime())) {
+      setReservationError('Please select valid start and end times.');
+      return;
+    }
+    if (start >= end) {
+      setReservationError('End time must be after start time.');
+      return;
+    }
+    if (reservationData.paymentMethod === 'card' && reservationData.cardNumber.trim().length < 12) {
+      setReservationError('Enter a valid card number.');
+      return;
+    }
+
     try {
-      const now = new Date();
-      const end = new Date(now.getTime() + 60 * 60 * 1000);
       await axios.post(`${baseUrl}/api/reservations`, {
         userId: user.id,
-        parkingSpotId: spot.id,
-        startTime: now.toISOString(),
+        parkingSpotId: reservationSpot.id,
+        startTime: start.toISOString(),
         endTime: end.toISOString()
       });
-      setMessage(`Reservation created for ${spot.spotId}.`);
+      setMessage(`Reservation created for ${reservationSpot.spotId}.`);
+      setSpots(prev => prev.map(s => s.id === reservationSpot.id ? {
+        ...s,
+        availableCount: Math.max(0, s.availableCount - 1),
+        status: Math.max(0, s.availableCount - 1) > 0 ? 'Available' : 'Full'
+      } : s));
+      closeReservationForm();
+      navigate('/reservations');
     } catch (err) {
-      setMessage('Failed to create reservation.');
+      setReservationError('Failed to create reservation. Please try again.');
     }
   };
 
@@ -109,7 +186,7 @@ function Dashboard() {
             <p className="section-subtitle">Visualize parking spots and recommendations.</p>
           </div>
         </div>
-        <MapView spots={spots} recommendation={recommendation} />
+        <MapView spots={spots} recommendation={recommendation} onReserve={openReservationForm} />
       </section>
 
       <section className="card">
@@ -126,13 +203,116 @@ function Dashboard() {
               <div>
                 <strong>{spot.spotId}</strong>
                 <span className="spot-zone">{spot.zone}</span>
+                {spot.location && <div className="spot-location">{spot.location}</div>}
                 <div className="spot-meta">{spot.hourlyRate} RON/h</div>
+                <div className={`spot-availability ${spot.status === 'Full' ? 'spot-full' : 'spot-available'}`}>
+                  {spot.status} — {spot.availableCount}/{spot.totalCount} free
+                </div>
               </div>
-              <button className="secondary-button" onClick={() => handleReserve(spot)}>Reserve</button>
+              <button
+                className="secondary-button"
+                onClick={() => openReservationForm(spot)}
+                disabled={spot.availableCount === 0}
+              >
+                {spot.availableCount === 0 ? 'Full' : 'Reserve'}
+              </button>
             </li>
           ))}
         </ul>
       </section>
+
+      {reservationDialogOpen && reservationSpot && (
+        <div className="modal-overlay" onClick={closeReservationForm}>
+          <div className="modal-card" onClick={e => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3>Reserve {reservationSpot.spotId}</h3>
+              <button className="modal-close" onClick={closeReservationForm}>×</button>
+            </div>
+            <form className="reservation-form" onSubmit={handleReservationSubmit}>
+              <label className="form-label">
+                Name
+                <input
+                  className="text-input"
+                  name="name"
+                  value={reservationData.name}
+                  onChange={handleReservationChange}
+                  placeholder="Your name"
+                  required
+                />
+              </label>
+              <label className="form-label">
+                Email
+                <input
+                  className="text-input"
+                  name="email"
+                  value={reservationData.email}
+                  onChange={handleReservationChange}
+                  placeholder="Your email"
+                  required
+                />
+              </label>
+              <div className="reservation-row">
+                <label className="form-label">
+                  Start
+                  <input
+                    className="text-input"
+                    type="datetime-local"
+                    name="startTime"
+                    value={reservationData.startTime}
+                    onChange={handleReservationChange}
+                    required
+                  />
+                </label>
+                <label className="form-label">
+                  End
+                  <input
+                    className="text-input"
+                    type="datetime-local"
+                    name="endTime"
+                    value={reservationData.endTime}
+                    onChange={handleReservationChange}
+                    required
+                  />
+                </label>
+              </div>
+              <label className="form-label">
+                Payment method
+                <select
+                  className="text-input"
+                  name="paymentMethod"
+                  value={reservationData.paymentMethod}
+                  onChange={handleReservationChange}
+                >
+                  <option value="card">Credit card</option>
+                  <option value="paypal">PayPal</option>
+                </select>
+              </label>
+              {reservationData.paymentMethod === 'card' && (
+                <label className="form-label">
+                  Card number
+                  <input
+                    className="text-input"
+                    name="cardNumber"
+                    value={reservationData.cardNumber}
+                    onChange={handleReservationChange}
+                    placeholder="1234 5678 9012 3456"
+                    required
+                  />
+                </label>
+              )}
+              <div className="reservation-summary">
+                <span>Estimated cost:</span>
+                <strong>{reservationSpot.hourlyRate.toFixed(2)} RON/h</strong>
+              </div>
+              {reservationError && <div className="alert-message">{reservationError}</div>}
+              <div className="reservation-actions">
+                <button type="button" className="secondary-button" onClick={closeReservationForm}>Cancel</button>
+                <button type="submit" className="primary-button">Confirm reservation</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {recommendation && (
         <section className="card recommendation-card">
