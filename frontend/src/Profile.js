@@ -8,6 +8,7 @@ function Profile() {
 
   const handleLogout = () => {
     localStorage.removeItem('parkingUser');
+    localStorage.removeItem('parkingRegion');
     navigate('/');
   };
 

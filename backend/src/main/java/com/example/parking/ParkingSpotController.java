@@ -2,6 +2,7 @@ package com.example.parking;
 
 import com.example.parking.notification.NotificationService;
 import com.example.parking.stream.StreamService;
+import com.example.parking.user.AuthSessionService.SessionInfo;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
@@ -23,7 +24,7 @@ public class ParkingSpotController {
     private StreamService streamService;
 
     @GetMapping
-    public List<ParkingSpot> getAll() {
+    public List<ParkingSpot> getAll(@RequestAttribute("authSession") SessionInfo authSession) {
         List<ParkingSpot> spots = repo.findAll();
         for (ParkingSpot spot : spots) {
             boolean update = false;
@@ -48,7 +49,11 @@ public class ParkingSpotController {
     }
 
     @PostMapping
-    public ParkingSpot add(@RequestBody ParkingSpot spot) {
+    public ParkingSpot add(@RequestBody ParkingSpot spot,
+                           @RequestAttribute("authSession") SessionInfo authSession) {
+        if (!"ADMIN".equalsIgnoreCase(authSession.role())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Admin role required");
+        }
         if (spot.getCapacity() <= 0) {
             spot.setCapacity(8);
         }
@@ -64,7 +69,12 @@ public class ParkingSpotController {
     }
 
     @PutMapping("/{id}")
-    public ParkingSpot update(@PathVariable Long id, @RequestBody ParkingSpot updatedSpot) {
+    public ParkingSpot update(@PathVariable Long id,
+                               @RequestBody ParkingSpot updatedSpot,
+                               @RequestAttribute("authSession") SessionInfo authSession) {
+        if (!"ADMIN".equalsIgnoreCase(authSession.role())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Admin role required");
+        }
         ParkingSpot current = repo.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Spot not found"));
 
@@ -100,7 +110,11 @@ public class ParkingSpotController {
     }
 
     @DeleteMapping("/{id}")
-    public void delete(@PathVariable Long id) {
+    public void delete(@PathVariable Long id,
+                       @RequestAttribute("authSession") SessionInfo authSession) {
+        if (!"ADMIN".equalsIgnoreCase(authSession.role())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Admin role required");
+        }
         repo.deleteById(id);
         streamService.publishGlobalRefresh("parking-spot-deleted");
     }

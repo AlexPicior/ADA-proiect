@@ -7,6 +7,10 @@ public class ParkingSpot {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    @Version
+    private Integer version;
+
     private String spotId;
     private String zone;
     private double latitude;
@@ -18,6 +22,8 @@ public class ParkingSpot {
     // Getters and setters
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
+    public Integer getVersion() { return version; }
+    public void setVersion(Integer version) { this.version = version; }
     public String getSpotId() { return spotId; }
     public void setSpotId(String spotId) { this.spotId = spotId; }
     public String getZone() { return zone; }

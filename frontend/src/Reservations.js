@@ -1,5 +1,5 @@
 import React, { useCallback, useContext, useEffect, useState } from 'react';
-import axios from 'axios';
+import apiClient from './apiClient';
 import { getApiBaseUrl } from './config';
 import { RegionContext } from './RegionContext';
 import { fallbackSpots } from './spotData';
@@ -30,8 +30,8 @@ function Reservations() {
     const baseUrl = getApiBaseUrl(region);
 
     const [reservationsRes, spotsRes] = await Promise.allSettled([
-      axios.get(`${baseUrl}/api/reservations`, { params: { userId: user.id } }),
-      axios.get(`${baseUrl}/api/parking-spots`)
+      apiClient.get(`${baseUrl}/api/reservations`, { params: { userId: user.id } }),
+      apiClient.get(`${baseUrl}/api/parking-spots`)
     ]);
 
     if (reservationsRes.status === 'fulfilled') {
@@ -97,7 +97,7 @@ function Reservations() {
     setMessage('');
     try {
       const baseUrl = getApiBaseUrl(region);
-      await axios.delete(`${baseUrl}/api/reservations/${reservation.id}`);
+      await apiClient.delete(`${baseUrl}/api/reservations/${reservation.id}`);
       await loadReservations();
       setMessage('Reservation canceled. Spot availability has been updated.');
     } catch (err) {

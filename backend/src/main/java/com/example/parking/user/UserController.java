@@ -35,7 +35,10 @@ public class UserController {
     }
 
     @GetMapping
-    public List<Map<String, Object>> getAll() {
+    public List<Map<String, Object>> getAll(@RequestAttribute("authSession") com.example.parking.user.AuthSessionService.SessionInfo authSession) {
+        if (!"ADMIN".equalsIgnoreCase(authSession.role())) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN, "Admin role required");
+        }
         ensureOnlyDefaultAccounts();
         return repo.findAll().stream().map(this::toResponse).collect(Collectors.toList());
     }
@@ -69,6 +72,11 @@ public class UserController {
         if (user == null) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body(Map.of("message", "Default account missing. Check DB connection."));
+        }
+
+        if (password == null || password.trim().isEmpty() || !passwordEncoder.matches(password, user.getPassword())) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("message", "Invalid email or password."));
         }
 
         Map<String, Object> response = new HashMap<>(toResponse(user));

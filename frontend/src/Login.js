@@ -1,6 +1,6 @@
-import React, { useContext, useState } from 'react';
+import React, { useContext, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import axios from 'axios';
+import apiClient from './apiClient';
 import { getApiBaseUrl } from './config';
 import { RegionContext } from './RegionContext';
 
@@ -10,6 +10,13 @@ function Login() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const { region, setRegion } = useContext(RegionContext);
+
+  useEffect(() => {
+    const saved = localStorage.getItem('parkingUser');
+    if (saved) {
+      navigate('/dashboard');
+    }
+  }, [navigate]);
 
   const unique = (items) => Array.from(new Set(items.filter(Boolean)));
 
@@ -39,7 +46,7 @@ function Login() {
 
     for (const baseUrl of candidates) {
       try {
-        const response = await axios.post(`${baseUrl}/api/users/login`, {
+        const response = await apiClient.post(`${baseUrl}/api/users/login`, {
           email: account,
           password
         });
@@ -63,7 +70,7 @@ function Login() {
 
     if (lastError) {
       if (lastError.response && lastError.response.status === 401) {
-        setError('Use account admin or user. Password can be anything.');
+        setError('Use account admin or user with the correct password.');
       } else if (lastError.response) {
         setError(`Backend error ${lastError.response.status}: ${lastError.response.statusText}`);
       } else {
@@ -80,7 +87,7 @@ function Login() {
       <div className="login-panel">
         <h2 className="form-title">Welcome Back</h2>
         <p className="form-subtitle">
-          Use account <strong>admin</strong> or <strong>user</strong>. Any password is accepted.
+          Use account <strong>admin</strong> or <strong>user</strong> with the same password as your username.
         </p>
         <form className="login-form" onSubmit={handleSubmit}>
           <label className="form-label">

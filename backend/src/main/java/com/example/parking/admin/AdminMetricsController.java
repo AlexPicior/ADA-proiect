@@ -4,12 +4,10 @@ import com.example.parking.ParkingSpot;
 import com.example.parking.ParkingSpotRepository;
 import com.example.parking.notification.NotificationRepository;
 import com.example.parking.reservation.ReservationRepository;
-import com.example.parking.user.AuthSessionService;
 import com.example.parking.user.UserRepository;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -21,24 +19,23 @@ import java.util.Map;
 @RequestMapping("/api/admin/metrics")
 @CrossOrigin(origins = "*")
 public class AdminMetricsController {
-    @Autowired
-    private ParkingSpotRepository parkingSpotRepository;
+    private final ParkingSpotRepository parkingSpotRepository;
+    private final ReservationRepository reservationRepository;
+    private final UserRepository userRepository;
+    private final NotificationRepository notificationRepository;
 
-    @Autowired
-    private ReservationRepository reservationRepository;
-
-    @Autowired
-    private UserRepository userRepository;
-
-    @Autowired
-    private NotificationRepository notificationRepository;
-
-    @Autowired
-    private AuthSessionService authSessionService;
+    public AdminMetricsController(ParkingSpotRepository parkingSpotRepository,
+                                  ReservationRepository reservationRepository,
+                                  UserRepository userRepository,
+                                  NotificationRepository notificationRepository) {
+        this.parkingSpotRepository = parkingSpotRepository;
+        this.reservationRepository = reservationRepository;
+        this.userRepository = userRepository;
+        this.notificationRepository = notificationRepository;
+    }
 
     @GetMapping
-    public Map<String, Object> getOverview(@RequestHeader(value = "Authorization", required = false) String authorization) {
-        authSessionService.requireAdmin(authorization);
+    public Map<String, Object> getOverview(@RequestAttribute("authSession") Object authSession) {
         List<ParkingSpot> spots = parkingSpotRepository.findAll();
 
         int totalCapacity = spots.stream().mapToInt(ParkingSpot::getCapacity).sum();

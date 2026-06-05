@@ -1,7 +1,5 @@
 package com.example.parking.admin;
 
-import com.example.parking.user.AuthSessionService;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
@@ -9,29 +7,26 @@ import java.util.List;
 @RequestMapping("/api/admins")
 @CrossOrigin(origins = "*")
 public class AdminController {
-    @Autowired
-    private AdminRepository repo;
+    private final AdminRepository repo;
 
-    @Autowired
-    private AuthSessionService authSessionService;
+    public AdminController(AdminRepository repo) {
+        this.repo = repo;
+    }
 
     @GetMapping
-    public List<Admin> getAll(@RequestHeader(value = "Authorization", required = false) String authorization) {
-        authSessionService.requireAdmin(authorization);
+    public List<Admin> getAll(@RequestAttribute("authSession") Object authSession) {
         return repo.findAll();
     }
 
     @PostMapping
-    public Admin add(@RequestHeader(value = "Authorization", required = false) String authorization,
+    public Admin add(@RequestAttribute("authSession") Object authSession,
                      @RequestBody Admin admin) {
-        authSessionService.requireAdmin(authorization);
         return repo.save(admin);
     }
 
     @DeleteMapping("/{id}")
-    public void delete(@RequestHeader(value = "Authorization", required = false) String authorization,
+    public void delete(@RequestAttribute("authSession") Object authSession,
                        @PathVariable Long id) {
-        authSessionService.requireAdmin(authorization);
         repo.deleteById(id);
     }
 }

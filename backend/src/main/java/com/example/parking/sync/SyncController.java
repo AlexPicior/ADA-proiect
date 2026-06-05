@@ -1,9 +1,8 @@
 package com.example.parking.sync;
 
-import com.example.parking.user.AuthSessionService;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.HashMap;
@@ -13,28 +12,25 @@ import java.util.Map;
 @RequestMapping("/api/sync")
 @CrossOrigin(origins = "*")
 public class SyncController {
-    @Autowired
-    private SyncService syncService;
+    private final SyncService syncService;
 
-    @Autowired
-    private AuthSessionService authSessionService;
+    public SyncController(SyncService syncService) {
+        this.syncService = syncService;
+    }
 
     @GetMapping("/export")
-    public Map<String, Object> exportData(@RequestHeader(value = "Authorization", required = false) String authorization) {
-        authSessionService.requireAdmin(authorization);
+    public Map<String, Object> exportData(@RequestAttribute("authSession") Object authSession) {
         return syncService.exportData();
     }
 
     @GetMapping("/status")
-    public Map<String, Object> status(@RequestHeader(value = "Authorization", required = false) String authorization) {
-        authSessionService.requireAdmin(authorization);
+    public Map<String, Object> status(@RequestAttribute("authSession") Object authSession) {
         return syncService.getStatus();
     }
 
     @PostMapping("/import")
-    public Map<String, Object> importData(@RequestHeader(value = "Authorization", required = false) String authorization,
+    public Map<String, Object> importData(@RequestAttribute("authSession") Object authSession,
                                           @RequestBody Map<String, Object> payload) {
-        authSessionService.requireAdmin(authorization);
         String operationId = payload.get("operationId") instanceof String ? (String) payload.get("operationId") : null;
         String sourceNode = payload.get("sourceNode") instanceof String ? (String) payload.get("sourceNode") : "manual-import";
         return syncService.importData(payload, operationId, sourceNode);
@@ -42,18 +38,16 @@ public class SyncController {
 
     // Backward-compatible endpoint that behaves as import.
     @PostMapping
-    public Map<String, Object> receiveSync(@RequestHeader(value = "Authorization", required = false) String authorization,
+    public Map<String, Object> receiveSync(@RequestAttribute("authSession") Object authSession,
                                            @RequestBody Map<String, Object> payload) {
-        authSessionService.requireAdmin(authorization);
         String operationId = payload.get("operationId") instanceof String ? (String) payload.get("operationId") : null;
         String sourceNode = payload.get("sourceNode") instanceof String ? (String) payload.get("sourceNode") : "legacy-sync";
         return syncService.importData(payload, operationId, sourceNode);
     }
 
     @PostMapping("/with-peer")
-    public Map<String, Object> syncWithPeer(@RequestHeader(value = "Authorization", required = false) String authorization,
+    public Map<String, Object> syncWithPeer(@RequestAttribute("authSession") Object authSession,
                                             @RequestBody Map<String, String> payload) {
-        authSessionService.requireAdmin(authorization);
         String peerBaseUrl = payload.get("peerBaseUrl");
         String peerBearerToken = payload.get("peerBearerToken");
         String sourceNode = payload.get("sourceNode");

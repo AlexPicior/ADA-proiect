@@ -4,13 +4,21 @@
 This repository contains a distributed parking management project with a Java Spring Boot backend and a React frontend.
 
 ## Implemented features
-- User authentication via backend `/api/users/login` and `/api/users/register`
+- User authentication via backend `/api/users/login`
+- Password-protected default accounts for `admin` and `user`
 - Parking spot listing from `/api/parking-spots`
 - Reservation creation via `/api/reservations`
+- Real-time updates over server-sent events via `/api/stream`
+- Conflict-safe reservation handling with transactional spot locking
 - User-specific notifications via `/api/notifications/user/{userId}`
-- AI recommendation endpoint `/api/ai/recommend`
-- CORS support for frontend/backend communication
+- AI recommendation endpoint `/api/ai/recommend` using live available spot data and proximity heuristics
+- Admin monitoring dashboard with metrics and peer sync status
 - Docker compose configuration for regional backend services with unique host ports
+- Production PostgreSQL deployment and HTTPS gateway support via `docker-compose.yml`
+
+## Default credentials
+- admin / admin
+- user / user
 
 ## Architecture
 - `backend/`: Spring Boot application with REST controllers for users, parking spots, reservations, notifications, AI, and sync
@@ -69,11 +77,10 @@ The frontend can use `REACT_APP_GATEWAY_URL=https://localhost:8443` to ensure AP
 
 ## What still needs to be completed
 - Mobile Android/Kotlin app
-- Full admin interface for monitoring and analytics
-- True distributed backend coordination and sync between regions
-- External AI service integration instead of a mock recommendation
-- Secure authentication, authorization, and password hashing
-- Real-time parking availability status and reservation conflict handling
+- Expanded admin analytics in the web UI
+- Further hardening of distributed sync for production-scale multi-region deployments
+- Optional external AI service integration beyond the current live recommendation heuristic
+- Additional role-based access policies beyond the current admin/user model
 
 ## Notes
 This project now supports a working login -> dashboard flow with reservations, notifications, and map visualization, but the full distributed architecture and mobile client are still future work.

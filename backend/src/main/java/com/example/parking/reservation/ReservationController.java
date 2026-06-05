@@ -6,8 +6,10 @@ import com.example.parking.notification.Notification;
 import com.example.parking.notification.NotificationRepository;
 import com.example.parking.notification.NotificationService;
 import com.example.parking.stream.StreamService;
+import com.example.parking.user.AuthSessionService.SessionInfo;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
@@ -35,49 +37,62 @@ public class ReservationController {
     private StreamService streamService;
 
     @GetMapping
-    public List<Reservation> getAll(@RequestParam(required = false) Long userId) {
-        if (userId != null) {
-            return repo.findByUserId(userId);
+    public List<Reservation> getAll(@RequestParam(required = false) Long userId,
+                                    @RequestAttribute("authSession") SessionInfo authSession) {
+        if (userId == null) {
+            userId = authSession.userId();
         }
-        return repo.findAll();
+        if (!"ADMIN".equalsIgnoreCase(authSession.role()) && !authSession.userId().equals(userId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Access denied");
+        }
+        return repo.findByUserId(userId);
     }
 
     @PostMapping
-    @Transactional
-    public Reservation add(@RequestBody Reservation reservation) {
-        ParkingSpot spot = spotRepo.findById(reservation.getParkingSpotId())
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Spot not found"));
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public Reservation add(@RequestBody Reservation reservation,
+                            @RequestAttribute("authSession") SessionInfo authSession) {
+        reservation.setUserId(authSession.userId());
 
-        if (spot.getAvailableCount() <= 0) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Spot is no longer available.");
+        ParkingSpot spot = spotRepo.findByIdForUpdate(reservation.getParkingSpotId());
+        if (spot == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Spot not found");
         }
 
-        Reservation saved = repo.save(reservation);
+        if (spot.getAvailableCount() <= 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Spot is no longer available.");
+        }
+
         spot.setAvailableCount(spot.getAvailableCount() - 1);
         spotRepo.save(spot);
+        Reservation saved = repo.save(reservation);
 
         Notification notification = new Notification();
-        notification.setUserId(reservation.getUserId());
+        notification.setUserId(authSession.userId());
         notification.setMessage(String.format("Reservation confirmed for %s from %s to %s.",
                 spot.getSpotId(), reservation.getStartTime(), reservation.getEndTime()));
         notification.setTimestamp(LocalDateTime.now());
         notification.setRead(false);
         notificationRepo.save(notification);
 
-        streamService.publishUserRefresh(reservation.getUserId(), "reservation-created");
+        streamService.publishUserRefresh(authSession.userId(), "reservation-created");
         streamService.publishGlobalRefresh("parking-updated");
 
         return saved;
     }
 
     @DeleteMapping("/{id}")
-    @Transactional
-    public void delete(@PathVariable Long id) {
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void delete(@PathVariable Long id,
+                       @RequestAttribute("authSession") SessionInfo authSession) {
         Reservation reservation = repo.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Reservation not found"));
 
-        ParkingSpot spot = spotRepo.findById(reservation.getParkingSpotId())
-                .orElse(null);
+        if (!"ADMIN".equalsIgnoreCase(authSession.role()) && !reservation.getUserId().equals(authSession.userId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Access denied");
+        }
+
+        ParkingSpot spot = spotRepo.findByIdForUpdate(reservation.getParkingSpotId());
 
         if (spot != null) {
             boolean wasFull = spot.getAvailableCount() <= 0;

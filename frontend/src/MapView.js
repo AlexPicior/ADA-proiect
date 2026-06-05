@@ -16,24 +16,40 @@ const zoneColorMap = {
   default: '#6b7280'
 };
 
-function MapView({ spots = [], recommendation, onReserve }) {
+function MapView({ spots = [], recommendation, nearbySpot, userLocation, onReserve }) {
   const { isLoaded } = useJsApiLoader({
     googleMapsApiKey: 'AIzaSyD-ed1waeYdKWmys8bT_e3W9Iuo2yAiZ4s'
   });
   const [selectedSpot, setSelectedSpot] = useState(null);
   const mapRef = useRef(null);
 
-  const center = spots.length > 0
-    ? { lat: spots[0].latitude, lng: spots[0].longitude }
-    : { lat: 45.7489, lng: 21.2087 };
+  const center = userLocation
+    ? { lat: userLocation.lat, lng: userLocation.lng }
+    : (spots.length > 0
+      ? { lat: spots[0].latitude, lng: spots[0].longitude }
+      : { lat: 45.7489, lng: 21.2087 });
 
   useEffect(() => {
-    if (!mapRef.current || spots.length === 0) return;
+    if (!mapRef.current) return;
 
     const bounds = new window.google.maps.LatLngBounds();
-    spots.forEach(spot => bounds.extend({ lat: spot.latitude, lng: spot.longitude }));
-    mapRef.current.fitBounds(bounds);
-  }, [spots]);
+    if (spots.length > 0) {
+      spots.forEach(spot => bounds.extend({ lat: spot.latitude, lng: spot.longitude }));
+    }
+    if (userLocation) {
+      bounds.extend({ lat: userLocation.lat, lng: userLocation.lng });
+    }
+    if (nearbySpot && nearbySpot.latitude && nearbySpot.longitude) {
+      bounds.extend({ lat: nearbySpot.latitude, lng: nearbySpot.longitude });
+    }
+    if (recommendation && recommendation.lat && recommendation.lng) {
+      bounds.extend({ lat: recommendation.lat, lng: recommendation.lng });
+    }
+
+    if (!bounds.isEmpty()) {
+      mapRef.current.fitBounds(bounds);
+    }
+  }, [spots, recommendation, nearbySpot, userLocation]);
 
   const handleMarkerClick = (spot) => {
     setSelectedSpot(spot);
@@ -76,6 +92,42 @@ function MapView({ spots = [], recommendation, onReserve }) {
             />
           );
         })}
+
+        {nearbySpot && nearbySpot.latitude && nearbySpot.longitude && (
+          <Marker
+            key="nearby-spot"
+            position={{ lat: nearbySpot.latitude, lng: nearbySpot.longitude }}
+            title={`Nearby option ${nearbySpot.spotId}`}
+            label="N"
+            icon={{
+              path: window.google.maps.SymbolPath.CIRCLE,
+              fillColor: '#f59e0b',
+              fillOpacity: 0.95,
+              strokeColor: '#92400e',
+              strokeWeight: 3,
+              scale: 14,
+            }}
+            optimized={false}
+          />
+        )}
+
+        {userLocation && (
+          <Marker
+            key="user-location"
+            position={{ lat: userLocation.lat, lng: userLocation.lng }}
+            title="Your location"
+            label="You"
+            icon={{
+              path: window.google.maps.SymbolPath.CIRCLE,
+              fillColor: '#2563eb',
+              fillOpacity: 0.9,
+              strokeColor: '#ffffff',
+              strokeWeight: 4,
+              scale: 10,
+            }}
+            optimized={false}
+          />
+        )}
 
         {recommendation && recommendation.lat && recommendation.lng && (
           <Marker

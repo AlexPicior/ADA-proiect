@@ -49,6 +49,7 @@ function App() {
           <Route path="/reservations" element={<Protected><Reservations /></Protected>} />
           <Route path="/profile" element={<Protected><Profile /></Protected>} />
           <Route path="/admin" element={<AdminProtected><Admin /></AdminProtected>} />
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>
     </RegionProvider>

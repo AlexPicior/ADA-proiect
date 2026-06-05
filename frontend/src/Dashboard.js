@@ -1,5 +1,5 @@
 import React, { useCallback, useContext, useEffect, useState } from 'react';
-import axios from 'axios';
+import apiClient from './apiClient';
 import { useNavigate } from 'react-router-dom';
 import MapView from './MapView';
 import { getApiBaseUrl } from './config';
@@ -13,6 +13,9 @@ function Dashboard() {
   const [watchedSpotIds, setWatchedSpotIds] = useState(new Set());
   const [watchLoadingSpotId, setWatchLoadingSpotId] = useState(null);
   const [recommendation, setRecommendation] = useState(null);
+  const [nearbySpot, setNearbySpot] = useState(null);
+  const [userLocation, setUserLocation] = useState(null);
+  const [searchLoading, setSearchLoading] = useState(false);
   const [user, setUser] = useState(null);
   const [message, setMessage] = useState('');
   const [reservationDialogOpen, setReservationDialogOpen] = useState(false);
@@ -75,9 +78,9 @@ function Dashboard() {
     try {
       const baseUrl = getApiBaseUrl(region);
       const [spotsRes, notificationsRes, watchesRes] = await Promise.all([
-        axios.get(`${baseUrl}/api/parking-spots`),
-        axios.get(`${baseUrl}/api/notifications/user/${user.id}`),
-        axios.get(`${baseUrl}/api/notifications/watch/user/${user.id}`)
+        apiClient.get(`${baseUrl}/api/parking-spots`),
+        apiClient.get(`${baseUrl}/api/notifications/user/${user.id}`),
+        apiClient.get(`${baseUrl}/api/notifications/watch/user/${user.id}`)
       ]);
 
       const loadedSpots = (spotsRes.data || []).map(normalizeSpot);
@@ -127,6 +130,7 @@ function Dashboard() {
 
   const handleLogout = () => {
     localStorage.removeItem('parkingUser');
+    localStorage.removeItem('parkingRegion');
     navigate('/');
   };
 
@@ -137,7 +141,7 @@ function Dashboard() {
     setWatchLoadingSpotId(spot.id);
     try {
       const baseUrl = getApiBaseUrl(region);
-      await axios.post(`${baseUrl}/api/notifications/watch`, {
+      await apiClient.post(`${baseUrl}/api/notifications/watch`, {
         userId: user.id,
         parkingSpotId: spot.id
       });
@@ -215,7 +219,7 @@ function Dashboard() {
 
     try {
       const baseUrl = getApiBaseUrl(region);
-      await axios.post(`${baseUrl}/api/reservations`, {
+      await apiClient.post(`${baseUrl}/api/reservations`, {
         userId: user.id,
         parkingSpotId: reservationSpot.id,
         startTime: start.toISOString(),
@@ -239,8 +243,8 @@ function Dashboard() {
     navigator.geolocation.getCurrentPosition(async (position) => {
       try {
         const baseUrl = getApiBaseUrl(region);
-        const zone = spots[0]?.zone || 'default';
-        const res = await axios.get(`${baseUrl}/api/ai/recommend`, {
+        const zone = spots[0]?.zone || 'Central';
+        const res = await apiClient.get(`${baseUrl}/api/ai/recommend`, {
           params: {
             zone,
             lat: position.coords.latitude,
@@ -253,6 +257,60 @@ function Dashboard() {
       }
     }, () => {
       setMessage('Location permission required to get recommendations.');
+    });
+  };
+
+  const getDistanceMeters = (lat1, lng1, lat2, lng2) => {
+    const toRad = (value) => value * Math.PI / 180;
+    const R = 6371e3;
+    const phi1 = toRad(lat1);
+    const phi2 = toRad(lat2);
+    const deltaPhi = toRad(lat2 - lat1);
+    const deltaLambda = toRad(lng2 - lng1);
+    const a = Math.sin(deltaPhi / 2) * Math.sin(deltaPhi / 2)
+      + Math.cos(phi1) * Math.cos(phi2)
+      * Math.sin(deltaLambda / 2) * Math.sin(deltaLambda / 2);
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    return R * c;
+  };
+
+  const findNearestAvailableSpot = () => {
+    if (!navigator.geolocation) {
+      setMessage('Geolocation is unavailable in this browser.');
+      return;
+    }
+    setSearchLoading(true);
+    navigator.geolocation.getCurrentPosition((position) => {
+      const userLat = position.coords.latitude;
+      const userLng = position.coords.longitude;
+      setUserLocation({ lat: userLat, lng: userLng });
+
+      const availableSpots = spots.filter(spot => spot.availableCount > 0);
+      if (availableSpots.length === 0) {
+        setMessage('No available parking spots found nearby.');
+        setNearbySpot(null);
+        setSearchLoading(false);
+        return;
+      }
+
+      const closest = availableSpots.reduce((best, spot) => {
+        const distance = getDistanceMeters(userLat, userLng, spot.latitude, spot.longitude);
+        return (!best || distance < best.distance)
+          ? { spot, distance }
+          : best;
+      }, null);
+
+      if (closest) {
+        setNearbySpot({ ...closest.spot, distance: Math.round(closest.distance) });
+        setMessage(`Nearest available spot is ${closest.spot.spotId}, about ${Math.round(closest.distance)} meters away.`);
+      } else {
+        setMessage('No available parking spots found nearby.');
+        setNearbySpot(null);
+      }
+      setSearchLoading(false);
+    }, () => {
+      setMessage('Location permission required to find nearby parking.');
+      setSearchLoading(false);
     });
   };
 
@@ -276,7 +334,13 @@ function Dashboard() {
             <p className="section-subtitle">Visualize parking spots and recommendations.</p>
           </div>
         </div>
-        <MapView spots={spots} recommendation={recommendation} onReserve={openReservationForm} />
+        <MapView
+          spots={spots}
+          recommendation={recommendation}
+          nearbySpot={nearbySpot}
+          userLocation={userLocation}
+          onReserve={openReservationForm}
+        />
       </section>
 
       <section className="card">
@@ -285,7 +349,12 @@ function Dashboard() {
             <h3>Parking Spots</h3>
             <p className="section-subtitle">Reserve a spot with a single click.</p>
           </div>
-          <button className="primary-button" onClick={askRecommendation}>Get AI Recommendation</button>
+          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+            <button className="secondary-button" onClick={findNearestAvailableSpot} disabled={searchLoading}>
+              {searchLoading ? 'Finding nearby...' : 'Find nearest available'}
+            </button>
+            <button className="primary-button" onClick={askRecommendation}>Get AI Recommendation</button>
+          </div>
         </div>
         <ul className="spot-list">
           {spots.map(spot => (
@@ -408,6 +477,21 @@ function Dashboard() {
         </div>
       )}
 
+      {nearbySpot && (
+        <section className="card recommendation-card">
+          <h3>Nearest available spot</h3>
+          <div className="recommendation-content">
+            <p><strong>Spot:</strong> {nearbySpot.spotId}</p>
+            <p><strong>Zone:</strong> {nearbySpot.zone}</p>
+            <p><strong>Distance:</strong> {nearbySpot.distance} m</p>
+            <p><strong>Availability:</strong> {nearbySpot.availableCount}/{nearbySpot.capacity} free</p>
+            <button className="primary-button" onClick={() => openReservationForm(nearbySpot)}>
+              Reserve nearest spot
+            </button>
+          </div>
+        </section>
+      )}
+
       {recommendation && (
         <section className="card recommendation-card">
           <h3>AI Recommendation</h3>
@@ -415,6 +499,9 @@ function Dashboard() {
             <p><strong>Spot:</strong> {recommendation.recommendedSpotId}</p>
             <p><strong>Confidence:</strong> {recommendation.confidence}</p>
             <p><strong>Zone:</strong> {recommendation.zone}</p>
+            {recommendation.distanceMeters != null && (
+              <p><strong>Distance:</strong> {recommendation.distanceMeters} m</p>
+            )}
           </div>
         </section>
       )}
