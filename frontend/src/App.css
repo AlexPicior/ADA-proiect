@@ -437,9 +437,53 @@ input {
   font-size: 0.95rem;
 }
 
+.reservation-footer-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.reservation-cancel-button {
+  width: auto;
+  white-space: nowrap;
+}
+
+.admin-metrics-grid {
+  margin-top: 16px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+}
+
+.admin-metric-card {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.admin-metric-label {
+  color: #64748b;
+  font-size: 0.9rem;
+}
+
 @media (max-width: 760px) {
   .reservation-detail-grid {
     grid-template-columns: 1fr;
+  }
+
+  .reservation-footer {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .reservation-footer-actions {
+    width: 100%;
+    flex-direction: column;
+    align-items: flex-start;
   }
 }
 

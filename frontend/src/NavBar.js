@@ -1,7 +1,5 @@
-import React, { useContext } from 'react';
+import React from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { RegionContext } from './RegionContext';
-import { regionOptions } from './config';
 
 function NavBar() {
   const navigate = useNavigate();
@@ -13,8 +11,6 @@ function NavBar() {
     navigate('/');
   };
 
-  const { region, setRegion } = useContext(RegionContext);
-
   return (
     <nav className="app-navbar">
       <div className="nav-left">
@@ -24,19 +20,7 @@ function NavBar() {
         </Link>
         <Link to="/dashboard" className="nav-link">Dashboard</Link>
         <Link to="/reservations" className="nav-link">Reservations</Link>
-      </div>
-      <div className="nav-center">
-        <label className="region-select-label" htmlFor="region-select">Region:</label>
-        <select
-          id="region-select"
-          value={region}
-          onChange={(e) => setRegion(e.target.value)}
-          className="region-select"
-        >
-          {regionOptions.map(option => (
-            <option key={option.value} value={option.value}>{option.label}</option>
-          ))}
-        </select>
+        {user?.role === 'ADMIN' && <Link to="/admin" className="nav-link">Admin</Link>}
       </div>
       <div className="nav-right">
         {user && <span className="nav-user">Hi, {user.username || user.email}</span>}

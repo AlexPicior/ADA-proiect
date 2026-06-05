@@ -1,0 +1,11 @@
+com\example\parking\sync\SyncService.class
+com\example\parking\stream\StreamService.class
+com\example\parking\notification\SpotAvailabilityWatchRepository.class
+com\example\parking\user\DefaultAccounts.class
+com\example\parking\user\AuthSessionService.class
+com\example\parking\admin\AdminMetricsController.class
+com\example\parking\notification\SpotAvailabilityWatch.class
+com\example\parking\stream\StreamController.class
+com\example\parking\notification\NotificationService.class
+com\example\parking\SecurityConfig.class
+com\example\parking\user\AuthSessionService$SessionInfo.class

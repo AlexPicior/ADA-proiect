@@ -1,7 +1,11 @@
 package com.example.parking;
 
+import com.example.parking.notification.NotificationService;
+import com.example.parking.stream.StreamService;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 
@@ -11,6 +15,12 @@ import java.util.List;
 public class ParkingSpotController {
     @Autowired
     private ParkingSpotRepository repo;
+
+    @Autowired
+    private NotificationService notificationService;
+
+    @Autowired
+    private StreamService streamService;
 
     @GetMapping
     public List<ParkingSpot> getAll() {
@@ -48,11 +58,50 @@ public class ParkingSpotController {
         if (spot.getAvailableCount() == 0) {
             spot.setAvailableCount(spot.getCapacity());
         }
-        return repo.save(spot);
+        ParkingSpot saved = repo.save(spot);
+        streamService.publishGlobalRefresh("parking-spot-created");
+        return saved;
+    }
+
+    @PutMapping("/{id}")
+    public ParkingSpot update(@PathVariable Long id, @RequestBody ParkingSpot updatedSpot) {
+        ParkingSpot current = repo.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Spot not found"));
+
+        boolean wasFull = current.getAvailableCount() <= 0;
+
+        current.setSpotId(updatedSpot.getSpotId());
+        current.setZone(updatedSpot.getZone());
+        current.setLatitude(updatedSpot.getLatitude());
+        current.setLongitude(updatedSpot.getLongitude());
+        current.setHourlyRate(updatedSpot.getHourlyRate());
+
+        int capacity = updatedSpot.getCapacity() > 0 ? updatedSpot.getCapacity() : current.getCapacity();
+        current.setCapacity(capacity);
+
+        int availableCount = updatedSpot.getAvailableCount();
+        if (availableCount < 0) {
+            availableCount = 0;
+        }
+        if (availableCount > capacity) {
+            availableCount = capacity;
+        }
+        current.setAvailableCount(availableCount);
+
+        ParkingSpot saved = repo.save(current);
+
+        if (wasFull && saved.getAvailableCount() > 0) {
+            notificationService.notifySpotAvailable(saved.getId(), saved.getSpotId());
+        }
+
+        streamService.publishGlobalRefresh("parking-spot-updated");
+
+        return saved;
     }
 
     @DeleteMapping("/{id}")
     public void delete(@PathVariable Long id) {
         repo.deleteById(id);
+        streamService.publishGlobalRefresh("parking-spot-deleted");
     }
 }

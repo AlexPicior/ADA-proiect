@@ -1,4 +1,4 @@
-import React, { useContext, useEffect, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useState } from 'react';
 import axios from 'axios';
 import { getApiBaseUrl } from './config';
 import { RegionContext } from './RegionContext';
@@ -8,38 +8,105 @@ function Reservations() {
   const [reservations, setReservations] = useState([]);
   const [spots, setSpots] = useState([]);
   const [message, setMessage] = useState('');
+  const [cancelingId, setCancelingId] = useState(null);
 
   const { region } = useContext(RegionContext);
 
-  useEffect(() => {
+  const shouldRefreshReservations = (reason) => {
+    const allowedReasons = new Set([
+      'reservation-created',
+      'reservation-canceled',
+      'parking-spot-created',
+      'parking-spot-updated',
+      'parking-spot-deleted'
+    ]);
+    return allowedReasons.has(reason);
+  };
+
+  const loadReservations = useCallback(async () => {
     const saved = localStorage.getItem('parkingUser');
     if (!saved) return;
     const user = JSON.parse(saved);
     const baseUrl = getApiBaseUrl(region);
 
+    const [reservationsRes, spotsRes] = await Promise.allSettled([
+      axios.get(`${baseUrl}/api/reservations`, { params: { userId: user.id } }),
+      axios.get(`${baseUrl}/api/parking-spots`)
+    ]);
+
+    if (reservationsRes.status === 'fulfilled') {
+      setReservations(reservationsRes.value.data || []);
+    } else {
+      throw reservationsRes.reason;
+    }
+
+    if (spotsRes.status === 'fulfilled') {
+      setSpots([...fallbackSpots, ...(spotsRes.value.data || [])]);
+    } else {
+      setSpots(fallbackSpots);
+    }
+  }, [region]);
+
+  useEffect(() => {
     (async () => {
       try {
-        const [reservationsRes, spotsRes] = await Promise.allSettled([
-          axios.get(`${baseUrl}/api/reservations`, { params: { userId: user.id } }),
-          axios.get(`${baseUrl}/api/parking-spots`)
-        ]);
-
-        if (reservationsRes.status === 'fulfilled') {
-          setReservations(reservationsRes.value.data || []);
-        } else {
-          throw reservationsRes.reason;
-        }
-
-        if (spotsRes.status === 'fulfilled') {
-          setSpots([...fallbackSpots, ...(spotsRes.value.data || [])]);
-        } else {
-          setSpots(fallbackSpots);
-        }
+        await loadReservations();
       } catch (err) {
-        setMessage('Unable to load reservations. Please check your selected region or backend connection.');
+        setMessage('Unable to load reservations. Please check backend connection.');
       }
     })();
-  }, [region]);
+  }, [region, loadReservations]);
+
+  useEffect(() => {
+    const saved = localStorage.getItem('parkingUser');
+    if (!saved) return;
+    const user = JSON.parse(saved);
+
+    const baseUrl = getApiBaseUrl(region);
+    const stream = new EventSource(`${baseUrl}/api/stream?userId=${user.id}`);
+    const refreshHandler = (event) => {
+      try {
+        const payload = JSON.parse(event.data);
+        if (shouldRefreshReservations(payload.reason)) {
+          loadReservations();
+        }
+      } catch {
+        loadReservations();
+      }
+    };
+
+    stream.addEventListener('refresh', refreshHandler);
+    stream.onerror = () => {
+      // Keep UI usable; stream auto-reconnects by default.
+    };
+
+    return () => {
+      stream.removeEventListener('refresh', refreshHandler);
+      stream.close();
+    };
+  }, [region, loadReservations]);
+
+  const handleCancelReservation = async (reservation) => {
+    const saved = localStorage.getItem('parkingUser');
+    if (!saved) return;
+
+    const shouldCancel = window.confirm('Cancel this reservation? This will release the spot.');
+    if (!shouldCancel) return;
+
+    setCancelingId(reservation.id);
+    setMessage('');
+    try {
+      const baseUrl = getApiBaseUrl(region);
+      await axios.delete(`${baseUrl}/api/reservations/${reservation.id}`);
+      await loadReservations();
+      setMessage('Reservation canceled. Spot availability has been updated.');
+    } catch (err) {
+      const detail = err.response?.data?.message || 'Unable to cancel reservation.';
+      setMessage(detail);
+    } finally {
+      setCancelingId(null);
+    }
+  };
 
   const spotMap = spots.reduce((map, spot) => {
     map[spot.id] = spot;
@@ -63,6 +130,7 @@ function Reservations() {
     const startDate = new Date(reservation.startTime);
     const endDate = new Date(reservation.endTime);
     const status = now < startDate ? 'Upcoming' : now <= endDate ? 'Active' : 'Expired';
+    const isCancelable = status !== 'Expired';
     const durationMs = endDate - startDate;
     const durationHours = Math.floor(durationMs / (1000 * 60 * 60));
     const durationMinutes = Math.max(0, Math.floor((durationMs % (1000 * 60 * 60)) / (1000 * 60)));
@@ -100,7 +168,19 @@ function Reservations() {
 
         <div className="reservation-footer">
           <span>Reservation ID: {reservation.id}</span>
-          <span>Created for user ID: {reservation.userId}</span>
+          <div className="reservation-footer-actions">
+            <span>Created for user ID: {reservation.userId}</span>
+            {isCancelable && (
+              <button
+                type="button"
+                className="tertiary-button reservation-cancel-button"
+                onClick={() => handleCancelReservation(reservation)}
+                disabled={cancelingId === reservation.id}
+              >
+                {cancelingId === reservation.id ? 'Canceling...' : 'Cancel reservation'}
+              </button>
+            )}
+          </div>
         </div>
       </li>
     );

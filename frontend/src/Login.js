@@ -6,52 +6,91 @@ import { RegionContext } from './RegionContext';
 
 function Login() {
   const navigate = useNavigate();
-  const [email, setEmail] = useState('');
+  const [account, setAccount] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
-  const [registerMode, setRegisterMode] = useState(false);
-  const { region } = useContext(RegionContext);
+  const { region, setRegion } = useContext(RegionContext);
+
+  const unique = (items) => Array.from(new Set(items.filter(Boolean)));
+
+  const buildLoginCandidates = () => {
+    const sameOrigin = window.location.origin;
+    return unique([
+      getApiBaseUrl(region),
+      getApiBaseUrl('central'),
+      'http://localhost:8080',
+      `${sameOrigin}/central`,
+      sameOrigin
+    ]);
+  };
+
+  const inferRegionFromBaseUrl = (baseUrl) => {
+    if (baseUrl.includes('/north') || baseUrl.includes(':8081')) {
+      return 'north';
+    }
+    return 'central';
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
-    try {
-      const endpoint = registerMode ? '/api/users/register' : '/api/users/login';
-      const response = await axios.post(`${getApiBaseUrl(region)}${endpoint}`, { email, password });
-      const user = response.data;
-      localStorage.setItem('parkingUser', JSON.stringify({
-        ...user,
-        displayName: user.username || user.email || 'Guest'
-      }));
-      navigate('/dashboard');
-    } catch (err) {
-      if (err.response && err.response.status === 401) {
-        setError('Invalid email or password.');
-      } else if (err.response && err.response.status === 409) {
-        setError('Email already registered. Please log in.');
-      } else if (err.response) {
-        setError(`Backend error ${err.response.status}: ${err.response.statusText}`);
-      } else {
-        setError(`Unable to reach the backend. ${err.message}`);
+    const candidates = buildLoginCandidates();
+    let lastError = null;
+
+    for (const baseUrl of candidates) {
+      try {
+        const response = await axios.post(`${baseUrl}/api/users/login`, {
+          email: account,
+          password
+        });
+        const user = response.data;
+        const resolvedRegion = inferRegionFromBaseUrl(baseUrl);
+        setRegion(resolvedRegion);
+        localStorage.setItem('parkingRegion', resolvedRegion);
+        localStorage.setItem('parkingUser', JSON.stringify({
+          ...user,
+          displayName: user.username || user.email || 'Guest'
+        }));
+        navigate('/dashboard');
+        return;
+      } catch (err) {
+        lastError = err;
+        if (err.response?.status === 401) {
+          break;
+        }
       }
     }
+
+    if (lastError) {
+      if (lastError.response && lastError.response.status === 401) {
+        setError('Use account admin or user. Password can be anything.');
+      } else if (lastError.response) {
+        setError(`Backend error ${lastError.response.status}: ${lastError.response.statusText}`);
+      } else {
+        setError('Unable to reach backend. Start backend on port 8080 or run the HTTPS gateway on 8443.');
+      }
+      return;
+    }
+
+    setError('Unable to reach backend. Start backend on port 8080 or run the HTTPS gateway on 8443.');
   };
 
   return (
     <div className="login-container">
       <div className="login-panel">
-        <h2 className="form-title">{registerMode ? 'Create Account' : 'Welcome Back'}</h2>
+        <h2 className="form-title">Welcome Back</h2>
         <p className="form-subtitle">
-          {registerMode ? 'Register a new parking account.' : 'Log in to access parking reservations and recommendations.'}
+          Use account <strong>admin</strong> or <strong>user</strong>. Any password is accepted.
         </p>
         <form className="login-form" onSubmit={handleSubmit}>
           <label className="form-label">
-            Email
+            Account
             <input
               className="text-input"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              type="text"
+              value={account}
+              onChange={(e) => setAccount(e.target.value)}
+              placeholder="admin or user"
               required
             />
           </label>
@@ -67,16 +106,9 @@ function Login() {
           </label>
           {error && <p className="alert-text">{error}</p>}
           <button className="primary-button" type="submit">
-            {registerMode ? 'Create account' : 'Log in'}
+            Log in
           </button>
         </form>
-        <button
-          type="button"
-          className="tertiary-button"
-          onClick={() => setRegisterMode(!registerMode)}
-        >
-          {registerMode ? 'Already have an account?' : 'Create a new account'}
-        </button>
       </div>
     </div>
   );

@@ -1,5 +1,5 @@
 import React, { createContext, useEffect, useState } from 'react';
-import { defaultRegion } from './config';
+import { defaultRegion, resolveRegionByCoordinates } from './config';
 
 export const RegionContext = createContext({
   region: defaultRegion,
@@ -13,7 +13,31 @@ export function RegionProvider({ children }) {
     const savedRegion = localStorage.getItem('parkingRegion');
     if (savedRegion) {
       setRegion(savedRegion);
+      return;
     }
+
+    if (!navigator.geolocation) {
+      setRegion(defaultRegion);
+      return;
+    }
+
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const detectedRegion = resolveRegionByCoordinates(
+          position.coords.latitude,
+          position.coords.longitude
+        );
+        setRegion(detectedRegion);
+      },
+      () => {
+        setRegion(defaultRegion);
+      },
+      {
+        timeout: 4000,
+        maximumAge: 300000,
+        enableHighAccuracy: false
+      }
+    );
   }, []);
 
   useEffect(() => {

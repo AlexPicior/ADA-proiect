@@ -38,6 +38,35 @@ The frontend uses `REACT_APP_API_URL` to locate the backend. In development the 
 - `backend/docker-compose.yml` now exposes `backend-central` on `8080` and `backend-north` on `8081`
 - `frontend/docker-compose.yml` sets `REACT_APP_API_URL=http://host.docker.internal:8080` so the frontend container can reach a backend exposed on the host
 
+## HTTPS deployment path (TLS-ready)
+The root `docker-compose.yml` includes an Nginx reverse proxy that terminates TLS and routes traffic to frontend and regional backends.
+
+- HTTPS gateway: `https://localhost:8443`
+- HTTP redirect gateway: `http://localhost:8088` (redirects to HTTPS)
+- Regional API routing through gateway:
+	- Central: `/api/central/...`
+	- North: `/api/north/...`
+
+### TLS certificate setup
+Create certificate files under `infra/nginx/certs/`:
+
+- `cert.pem`
+- `key.pem`
+
+Example self-signed certificate (OpenSSL):
+
+```bash
+openssl req -x509 -nodes -days 365 -newkey rsa:2048 -keyout infra/nginx/certs/key.pem -out infra/nginx/certs/cert.pem -subj "/CN=localhost"
+```
+
+Then run:
+
+```bash
+docker compose up --build
+```
+
+The frontend can use `REACT_APP_GATEWAY_URL=https://localhost:8443` to ensure API calls are made over HTTPS via the gateway.
+
 ## What still needs to be completed
 - Mobile Android/Kotlin app
 - Full admin interface for monitoring and analytics

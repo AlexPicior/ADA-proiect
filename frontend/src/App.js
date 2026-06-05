@@ -6,11 +6,29 @@ import './App.css';
 import NavBar from './NavBar';
 import Profile from './Profile';
 import Reservations from './Reservations';
+import Admin from './Admin';
 import { RegionProvider } from './RegionContext';
 
 function Protected({ children }) {
   const saved = localStorage.getItem('parkingUser');
   if (!saved) return <Navigate to="/" replace />;
+  return (
+    <div>
+      <NavBar />
+      <div style={{ paddingTop: 18 }}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function AdminProtected({ children }) {
+  const saved = localStorage.getItem('parkingUser');
+  if (!saved) return <Navigate to="/" replace />;
+
+  const user = JSON.parse(saved);
+  if (user.role !== 'ADMIN') return <Navigate to="/dashboard" replace />;
+
   return (
     <div>
       <NavBar />
@@ -30,6 +48,7 @@ function App() {
           <Route path="/dashboard" element={<Protected><Dashboard /></Protected>} />
           <Route path="/reservations" element={<Protected><Reservations /></Protected>} />
           <Route path="/profile" element={<Protected><Profile /></Protected>} />
+          <Route path="/admin" element={<AdminProtected><Admin /></AdminProtected>} />
         </Routes>
       </BrowserRouter>
     </RegionProvider>

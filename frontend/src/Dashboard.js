@@ -1,4 +1,4 @@
-import React, { useContext, useEffect, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useState } from 'react';
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
 import MapView from './MapView';
@@ -10,12 +10,13 @@ function Dashboard() {
   const navigate = useNavigate();
   const [spots, setSpots] = useState([]);
   const [notifications, setNotifications] = useState([]);
+  const [watchedSpotIds, setWatchedSpotIds] = useState(new Set());
+  const [watchLoadingSpotId, setWatchLoadingSpotId] = useState(null);
   const [recommendation, setRecommendation] = useState(null);
   const [user, setUser] = useState(null);
   const [message, setMessage] = useState('');
   const [reservationDialogOpen, setReservationDialogOpen] = useState(false);
   const [reservationSpot, setReservationSpot] = useState(null);
-  const [backendRegion, setBackendRegion] = useState('');
   const { region } = useContext(RegionContext);
   const [reservationData, setReservationData] = useState({
     name: '',
@@ -27,11 +28,28 @@ function Dashboard() {
   });
   const [reservationError, setReservationError] = useState('');
 
+  const shouldRefreshDashboard = (reason) => {
+    const allowedReasons = new Set([
+      'reservation-created',
+      'reservation-canceled',
+      'parking-updated',
+      'parking-spot-created',
+      'parking-spot-updated',
+      'parking-spot-deleted',
+      'notification-created',
+      'notification-deleted',
+      'watch-created',
+      'watch-updated',
+      'watched-spot-available'
+    ]);
+    return allowedReasons.has(reason);
+  };
+
   const normalizeSpot = (spot) => {
     const totalCount = spot.capacity || spot.totalCount || 8;
     const availableCount = typeof spot.availableCount === 'number'
       ? spot.availableCount
-      : Math.max(0, Math.floor(Math.random() * (totalCount + 1)));
+      : totalCount;
 
     return {
       ...spot,
@@ -51,42 +69,100 @@ function Dashboard() {
     setUser(currentUser);
   }, [navigate]);
 
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     if (!user) return;
 
     try {
       const baseUrl = getApiBaseUrl(region);
-      const [spotsRes, notificationsRes] = await Promise.all([
+      const [spotsRes, notificationsRes, watchesRes] = await Promise.all([
         axios.get(`${baseUrl}/api/parking-spots`),
-        axios.get(`${baseUrl}/api/notifications/user/${user.id}`)
+        axios.get(`${baseUrl}/api/notifications/user/${user.id}`),
+        axios.get(`${baseUrl}/api/notifications/watch/user/${user.id}`)
       ]);
 
       const loadedSpots = (spotsRes.data || []).map(normalizeSpot);
       setSpots(loadedSpots.length ? loadedSpots : fallbackSpots.map(normalizeSpot));
       setNotifications(notificationsRes.data || []);
-
-      try {
-        const regionRes = await axios.get(`${baseUrl}/api/region`);
-        setBackendRegion(regionRes.data?.region || region);
-      } catch (regionErr) {
-        setBackendRegion(region);
-      }
+      const watchedIds = (watchesRes.data || []).map(watch => watch.parkingSpotId);
+      setWatchedSpotIds(new Set(watchedIds));
     } catch (err) {
       const detail = err.response?.data?.message || err.message || 'Unable to load dashboard data.';
       setMessage(`Unable to load dashboard data. ${detail}`);
     }
-  };
+  }, [user, region]);
 
   useEffect(() => {
     if (!user) return;
     loadData();
-    const interval = setInterval(loadData, 8000);
+    const interval = setInterval(loadData, 60000);
     return () => clearInterval(interval);
   }, [user, region]);
+
+  useEffect(() => {
+    if (!user) return;
+
+    const baseUrl = getApiBaseUrl(region);
+    const stream = new EventSource(`${baseUrl}/api/stream?userId=${user.id}`);
+    const refreshHandler = (event) => {
+      try {
+        const payload = JSON.parse(event.data);
+        if (shouldRefreshDashboard(payload.reason)) {
+          loadData();
+        }
+      } catch {
+        loadData();
+      }
+    };
+
+    stream.addEventListener('refresh', refreshHandler);
+    stream.onerror = () => {
+      // Keep fallback polling active if stream reconnects slowly.
+    };
+
+    return () => {
+      stream.removeEventListener('refresh', refreshHandler);
+      stream.close();
+    };
+  }, [user, region, loadData]);
 
   const handleLogout = () => {
     localStorage.removeItem('parkingUser');
     navigate('/');
+  };
+
+  const handleWatchSpot = async (spot) => {
+    if (!user || !spot?.id) return;
+    if (watchedSpotIds.has(spot.id)) return;
+
+    setWatchLoadingSpotId(spot.id);
+    try {
+      const baseUrl = getApiBaseUrl(region);
+      await axios.post(`${baseUrl}/api/notifications/watch`, {
+        userId: user.id,
+        parkingSpotId: spot.id
+      });
+      setWatchedSpotIds(prev => {
+        const next = new Set(prev);
+        next.add(spot.id);
+        return next;
+      });
+      setMessage(`We will notify you when ${spot.spotId} has available parking.`);
+    } catch (err) {
+      const status = err.response?.status;
+      if (status === 409) {
+        setWatchedSpotIds(prev => {
+          const next = new Set(prev);
+          next.add(spot.id);
+          return next;
+        });
+        setMessage(`You are already watching ${spot.spotId}.`);
+      } else {
+        const detail = err.response?.data?.message || 'Unable to enable notification for this spot.';
+        setMessage(detail);
+      }
+    } finally {
+      setWatchLoadingSpotId(null);
+    }
   };
 
   const openReservationForm = (spot) => {
@@ -186,7 +262,7 @@ function Dashboard() {
         <div>
           <h2 className="dashboard-title">Dashboard</h2>
           {user && <p className="dashboard-subtitle">Welcome, {user.username || user.email || 'Guest'}</p>}
-          <p className="dashboard-subtitle">Current region: {region} {backendRegion ? `(backend: ${backendRegion})` : ''}</p>
+          <p className="dashboard-subtitle">Routed region: {region}</p>
         </div>
         <button className="secondary-button" onClick={handleLogout}>Logout</button>
       </header>
@@ -225,10 +301,14 @@ function Dashboard() {
               </div>
               <button
                 className="secondary-button"
-                onClick={() => openReservationForm(spot)}
-                disabled={spot.availableCount === 0}
+                onClick={() => spot.availableCount > 0 ? openReservationForm(spot) : handleWatchSpot(spot)}
+                disabled={spot.availableCount === 0 && (watchedSpotIds.has(spot.id) || watchLoadingSpotId === spot.id)}
               >
-                {spot.availableCount === 0 ? 'Full' : 'Reserve'}
+                {spot.availableCount > 0
+                  ? 'Reserve'
+                  : (watchLoadingSpotId === spot.id
+                    ? 'Saving...'
+                    : (watchedSpotIds.has(spot.id) ? 'Watching' : 'Notify me'))}
               </button>
             </li>
           ))}
