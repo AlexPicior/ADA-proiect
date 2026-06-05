@@ -6,6 +6,7 @@ import './App.css';
 import NavBar from './NavBar';
 import Profile from './Profile';
 import Reservations from './Reservations';
+import { RegionProvider } from './RegionContext';
 
 function Protected({ children }) {
   const saved = localStorage.getItem('parkingUser');
@@ -22,14 +23,16 @@ function Protected({ children }) {
 
 function App() {
   return (
-    <BrowserRouter>
-      <Routes>
-        <Route path="/" element={<Login />} />
-        <Route path="/dashboard" element={<Protected><Dashboard /></Protected>} />
-        <Route path="/reservations" element={<Protected><Reservations /></Protected>} />
-        <Route path="/profile" element={<Protected><Profile /></Protected>} />
-      </Routes>
-    </BrowserRouter>
+    <RegionProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route path="/" element={<Login />} />
+          <Route path="/dashboard" element={<Protected><Dashboard /></Protected>} />
+          <Route path="/reservations" element={<Protected><Reservations /></Protected>} />
+          <Route path="/profile" element={<Protected><Profile /></Protected>} />
+        </Routes>
+      </BrowserRouter>
+    </RegionProvider>
   );
 }
 

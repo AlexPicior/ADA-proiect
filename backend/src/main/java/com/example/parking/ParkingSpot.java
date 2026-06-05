@@ -12,6 +12,8 @@ public class ParkingSpot {
     private double latitude;
     private double longitude;
     private double hourlyRate;
+    private int capacity = 8;
+    private int availableCount = 8;
 
     // Getters and setters
     public Long getId() { return id; }
@@ -26,4 +28,8 @@ public class ParkingSpot {
     public void setLongitude(double longitude) { this.longitude = longitude; }
     public double getHourlyRate() { return hourlyRate; }
     public void setHourlyRate(double hourlyRate) { this.hourlyRate = hourlyRate; }
+    public int getCapacity() { return capacity; }
+    public void setCapacity(int capacity) { this.capacity = capacity; }
+    public int getAvailableCount() { return availableCount; }
+    public void setAvailableCount(int availableCount) { this.availableCount = availableCount; }
 }

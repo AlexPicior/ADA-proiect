@@ -14,11 +14,40 @@ public class ParkingSpotController {
 
     @GetMapping
     public List<ParkingSpot> getAll() {
-        return repo.findAll();
+        List<ParkingSpot> spots = repo.findAll();
+        for (ParkingSpot spot : spots) {
+            boolean update = false;
+            if (spot.getCapacity() <= 0) {
+                spot.setCapacity(8);
+                spot.setAvailableCount(8);
+                update = true;
+            }
+            if (spot.getAvailableCount() < 0) {
+                spot.setAvailableCount(0);
+                update = true;
+            }
+            if (spot.getAvailableCount() > spot.getCapacity()) {
+                spot.setAvailableCount(spot.getCapacity());
+                update = true;
+            }
+            if (update) {
+                repo.save(spot);
+            }
+        }
+        return spots;
     }
 
     @PostMapping
     public ParkingSpot add(@RequestBody ParkingSpot spot) {
+        if (spot.getCapacity() <= 0) {
+            spot.setCapacity(8);
+        }
+        if (spot.getAvailableCount() < 0) {
+            spot.setAvailableCount(spot.getCapacity());
+        }
+        if (spot.getAvailableCount() == 0) {
+            spot.setAvailableCount(spot.getCapacity());
+        }
         return repo.save(spot);
     }
 

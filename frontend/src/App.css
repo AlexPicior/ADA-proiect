@@ -493,6 +493,25 @@ input {
   border-radius: 10px;
 }
 .app-navbar .nav-link:hover { background: rgba(15,23,42,0.04); }
+.app-navbar .nav-center {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.region-select-label {
+  color: #475569;
+  font-size: 0.95rem;
+}
+
+.region-select {
+  padding: 8px 10px;
+  border-radius: 12px;
+  border: 1px solid #d1d5db;
+  background: #ffffff;
+  color: #111827;
+}
+
 .app-navbar .nav-right { display: flex; gap: 12px; align-items: center; }
 .nav-user { color: #475569; font-weight: 600; }
 .nav-logout { padding: 8px 12px; border-radius: 10px; border: none; background: #ef4444; color: white; cursor: pointer; }

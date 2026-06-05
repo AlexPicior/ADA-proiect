@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useContext, useEffect, useState } from 'react';
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
 import MapView from './MapView';
-import { apiBaseUrl } from './config';
+import { getApiBaseUrl } from './config';
+import { RegionContext } from './RegionContext';
 import { fallbackSpots } from './spotData';
 
 function Dashboard() {
@@ -14,6 +15,8 @@ function Dashboard() {
   const [message, setMessage] = useState('');
   const [reservationDialogOpen, setReservationDialogOpen] = useState(false);
   const [reservationSpot, setReservationSpot] = useState(null);
+  const [backendRegion, setBackendRegion] = useState('');
+  const { region } = useContext(RegionContext);
   const [reservationData, setReservationData] = useState({
     name: '',
     email: '',
@@ -23,20 +26,19 @@ function Dashboard() {
     cardNumber: ''
   });
   const [reservationError, setReservationError] = useState('');
-  const baseUrl = apiBaseUrl;
 
-  const augmentSpots = (rawSpots) => {
-    const spotsToUse = rawSpots.length > 0 ? rawSpots : fallbackSpots;
-    return spotsToUse.map(spot => {
-      const totalCount = Math.max(4, Math.floor(Math.random() * 6) + 4);
-      const availableCount = Math.floor(Math.random() * (totalCount + 1));
-      return {
-        ...spot,
-        totalCount,
-        availableCount,
-        status: availableCount > 0 ? 'Available' : 'Full'
-      };
-    });
+  const normalizeSpot = (spot) => {
+    const totalCount = spot.capacity || spot.totalCount || 8;
+    const availableCount = typeof spot.availableCount === 'number'
+      ? spot.availableCount
+      : Math.max(0, Math.floor(Math.random() * (totalCount + 1)));
+
+    return {
+      ...spot,
+      totalCount,
+      availableCount,
+      status: availableCount > 0 ? 'Available' : 'Full'
+    };
   };
 
   useEffect(() => {
@@ -49,26 +51,38 @@ function Dashboard() {
     setUser(currentUser);
   }, [navigate]);
 
-  useEffect(() => {
+  const loadData = async () => {
     if (!user) return;
 
-    const loadData = async () => {
-      try {
-        const [spotsRes, notificationsRes] = await Promise.all([
-          axios.get(`${baseUrl}/api/parking-spots`),
-          axios.get(`${baseUrl}/api/notifications/user/${user.id}`)
-        ]);
-        const loadedSpots = spotsRes.data || [];
-        setSpots(augmentSpots(loadedSpots));
-        setNotifications(notificationsRes.data);
-      } catch (err) {
-        const detail = err.response?.data?.message || err.message || 'Unable to load dashboard data.';
-        setMessage(`Unable to load dashboard data. ${detail}`);
-      }
-    };
+    try {
+      const baseUrl = getApiBaseUrl(region);
+      const [spotsRes, notificationsRes] = await Promise.all([
+        axios.get(`${baseUrl}/api/parking-spots`),
+        axios.get(`${baseUrl}/api/notifications/user/${user.id}`)
+      ]);
 
+      const loadedSpots = (spotsRes.data || []).map(normalizeSpot);
+      setSpots(loadedSpots.length ? loadedSpots : fallbackSpots.map(normalizeSpot));
+      setNotifications(notificationsRes.data || []);
+
+      try {
+        const regionRes = await axios.get(`${baseUrl}/api/region`);
+        setBackendRegion(regionRes.data?.region || region);
+      } catch (regionErr) {
+        setBackendRegion(region);
+      }
+    } catch (err) {
+      const detail = err.response?.data?.message || err.message || 'Unable to load dashboard data.';
+      setMessage(`Unable to load dashboard data. ${detail}`);
+    }
+  };
+
+  useEffect(() => {
+    if (!user) return;
     loadData();
-  }, [user, baseUrl]);
+    const interval = setInterval(loadData, 8000);
+    return () => clearInterval(interval);
+  }, [user, region]);
 
   const handleLogout = () => {
     localStorage.removeItem('parkingUser');
@@ -124,6 +138,7 @@ function Dashboard() {
     }
 
     try {
+      const baseUrl = getApiBaseUrl(region);
       await axios.post(`${baseUrl}/api/reservations`, {
         userId: user.id,
         parkingSpotId: reservationSpot.id,
@@ -131,15 +146,12 @@ function Dashboard() {
         endTime: end.toISOString()
       });
       setMessage(`Reservation created for ${reservationSpot.spotId}.`);
-      setSpots(prev => prev.map(s => s.id === reservationSpot.id ? {
-        ...s,
-        availableCount: Math.max(0, s.availableCount - 1),
-        status: Math.max(0, s.availableCount - 1) > 0 ? 'Available' : 'Full'
-      } : s));
+      await loadData();
       closeReservationForm();
       navigate('/reservations');
     } catch (err) {
-      setReservationError('Failed to create reservation. Please try again.');
+      const detail = err.response?.data?.message || 'Failed to create reservation. Please try again.';
+      setReservationError(detail);
     }
   };
 
@@ -150,6 +162,7 @@ function Dashboard() {
     }
     navigator.geolocation.getCurrentPosition(async (position) => {
       try {
+        const baseUrl = getApiBaseUrl(region);
         const zone = spots[0]?.zone || 'default';
         const res = await axios.get(`${baseUrl}/api/ai/recommend`, {
           params: {
@@ -173,6 +186,7 @@ function Dashboard() {
         <div>
           <h2 className="dashboard-title">Dashboard</h2>
           {user && <p className="dashboard-subtitle">Welcome, {user.username || user.email || 'Guest'}</p>}
+          <p className="dashboard-subtitle">Current region: {region} {backendRegion ? `(backend: ${backendRegion})` : ''}</p>
         </div>
         <button className="secondary-button" onClick={handleLogout}>Logout</button>
       </header>

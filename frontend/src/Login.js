@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useContext, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
-import { apiBaseUrl } from './config';
+import { getApiBaseUrl } from './config';
+import { RegionContext } from './RegionContext';
 
 function Login() {
   const navigate = useNavigate();
@@ -9,14 +10,14 @@ function Login() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [registerMode, setRegisterMode] = useState(false);
-  const baseUrl = apiBaseUrl;
+  const { region } = useContext(RegionContext);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
     try {
       const endpoint = registerMode ? '/api/users/register' : '/api/users/login';
-      const response = await axios.post(`${baseUrl}${endpoint}`, { email, password });
+      const response = await axios.post(`${getApiBaseUrl(region)}${endpoint}`, { email, password });
       const user = response.data;
       localStorage.setItem('parkingUser', JSON.stringify({
         ...user,

@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useContext, useEffect, useState } from 'react';
 import axios from 'axios';
-import { apiBaseUrl } from './config';
+import { getApiBaseUrl } from './config';
+import { RegionContext } from './RegionContext';
 import { fallbackSpots } from './spotData';
 
 function Reservations() {
@@ -8,24 +9,37 @@ function Reservations() {
   const [spots, setSpots] = useState([]);
   const [message, setMessage] = useState('');
 
+  const { region } = useContext(RegionContext);
+
   useEffect(() => {
     const saved = localStorage.getItem('parkingUser');
     if (!saved) return;
     const user = JSON.parse(saved);
+    const baseUrl = getApiBaseUrl(region);
 
     (async () => {
       try {
-        const [reservationsRes, spotsRes] = await Promise.all([
-          axios.get(`${apiBaseUrl}/api/reservations`, { params: { userId: user.id } }),
-          axios.get(`${apiBaseUrl}/api/parking-spots`)
+        const [reservationsRes, spotsRes] = await Promise.allSettled([
+          axios.get(`${baseUrl}/api/reservations`, { params: { userId: user.id } }),
+          axios.get(`${baseUrl}/api/parking-spots`)
         ]);
-        setReservations(reservationsRes.data);
-        setSpots([...fallbackSpots, ...(spotsRes.data || [])]);
+
+        if (reservationsRes.status === 'fulfilled') {
+          setReservations(reservationsRes.value.data || []);
+        } else {
+          throw reservationsRes.reason;
+        }
+
+        if (spotsRes.status === 'fulfilled') {
+          setSpots([...fallbackSpots, ...(spotsRes.value.data || [])]);
+        } else {
+          setSpots(fallbackSpots);
+        }
       } catch (err) {
-        setMessage('Unable to load reservations.');
+        setMessage('Unable to load reservations. Please check your selected region or backend connection.');
       }
     })();
-  }, []);
+  }, [region]);
 
   const spotMap = spots.reduce((map, spot) => {
     map[spot.id] = spot;
