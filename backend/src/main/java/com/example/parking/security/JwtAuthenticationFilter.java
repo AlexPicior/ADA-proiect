@@ -25,7 +25,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        String path = request.getRequestURI();
+        if ("OPTIONS".equalsIgnoreCase(request.getMethod())) {
+            return true;
+        }
+
+        String path = normalizePath(request.getRequestURI());
         return path.equals("/api/users/login") || path.equals("/api/users/register");
     }
 
@@ -33,8 +37,18 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request,
                                     HttpServletResponse response,
                                     FilterChain filterChain) throws ServletException, IOException {
-        String path = request.getRequestURI();
+        String path = normalizePath(request.getRequestURI());
         String authorizationHeader = request.getHeader("Authorization");
+
+        if (authorizationHeader == null || !authorizationHeader.startsWith("Bearer ")) {
+            String tokenParam = request.getParameter("token");
+            if (tokenParam != null && !tokenParam.trim().isEmpty()) {
+                tokenParam = tokenParam.trim();
+                authorizationHeader = tokenParam.startsWith("Bearer ")
+                        ? tokenParam
+                        : "Bearer " + tokenParam;
+            }
+        }
 
         if (authorizationHeader == null || !authorizationHeader.startsWith("Bearer ")) {
             response.sendError(HttpStatus.UNAUTHORIZED.value(), "Missing bearer token");
@@ -59,7 +73,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     }
 
     private boolean requiresAdmin(HttpServletRequest request) {
-        String path = request.getRequestURI();
+        String path = normalizePath(request.getRequestURI());
         String method = request.getMethod();
 
         if (path.startsWith("/api/admin") || path.startsWith("/api/admins") || path.startsWith("/api/sync")) {
@@ -72,5 +86,18 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             return true;
         }
         return false;
+    }
+
+    private String normalizePath(String path) {
+        if (path == null) {
+            return "";
+        }
+        if (path.startsWith("/central/")) {
+            return path.substring("/central".length());
+        }
+        if (path.startsWith("/north/")) {
+            return path.substring("/north".length());
+        }
+        return path;
     }
 }

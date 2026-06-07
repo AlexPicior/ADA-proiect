@@ -3,8 +3,17 @@ package com.example.parking.ai;
 import com.example.parking.ParkingSpot;
 import com.example.parking.ParkingSpotRepository;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestTemplate;
 
+import java.time.Instant;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -16,7 +25,53 @@ public class AIService {
     @Autowired
     private ParkingSpotRepository parkingSpotRepository;
 
+    @Autowired
+    private RestTemplate restTemplate;
+
+    @Value("${ai.external.url:}")
+    private String externalAiUrl;
+
+    @Value("${ai.external.key:}")
+    private String externalAiKey;
+
     public Map<String, Object> predictBestSpot(String zone, double latitude, double longitude) {
+        if (externalAiUrl != null && !externalAiUrl.isBlank()) {
+            try {
+                Map<String, Object> externalResponse = requestExternalAi(zone, latitude, longitude);
+                if (externalResponse != null && externalResponse.containsKey("recommendedSpotId")) {
+                    return externalResponse;
+                }
+                System.err.println("[WARN] External AI service returned unexpected response, falling back to local recommendation.");
+            } catch (Exception ex) {
+                System.err.println("[WARN] External AI service call failed: " + ex.getMessage());
+            }
+        }
+        return predictBestSpotLocal(zone, latitude, longitude);
+    }
+
+    private Map<String, Object> requestExternalAi(String zone, double latitude, double longitude) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        if (externalAiKey != null && !externalAiKey.isBlank()) {
+            headers.set("Authorization", "Bearer " + externalAiKey);
+        }
+
+        Map<String, Object> requestBody = Map.of(
+                "zone", zone,
+                "lat", latitude,
+                "lng", longitude,
+                "timestamp", Instant.now().toString()
+        );
+
+        HttpEntity<Map<String, Object>> request = new HttpEntity<>(requestBody, headers);
+        ResponseEntity<Map> response = restTemplate.postForEntity(externalAiUrl, request, Map.class);
+        if (response.getStatusCode().is2xxSuccessful() && response.getBody() != null) {
+            return response.getBody();
+        }
+        throw new RestClientException("External AI service returned status " + response.getStatusCode());
+    }
+
+    private Map<String, Object> predictBestSpotLocal(String zone, double latitude, double longitude) {
         List<ParkingSpot> candidates = null;
         if (zone != null && !zone.trim().isEmpty()) {
             candidates = parkingSpotRepository.findByZoneIgnoreCaseAndAvailableCountGreaterThan(zone, 0);

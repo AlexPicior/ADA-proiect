@@ -12,6 +12,7 @@ This repository contains a distributed parking management project with a Java Sp
 - Conflict-safe reservation handling with transactional spot locking
 - User-specific notifications via `/api/notifications/user/{userId}`
 - AI recommendation endpoint `/api/ai/recommend` using live available spot data and proximity heuristics
+- Configurable external AI service integration via `ai.external.url`
 - Admin monitoring dashboard with metrics and peer sync status
 - Docker compose configuration for regional backend services with unique host ports
 - Production PostgreSQL deployment and HTTPS gateway support via `docker-compose.yml`
@@ -77,10 +78,6 @@ The frontend can use `REACT_APP_GATEWAY_URL=https://localhost:8443` to ensure AP
 
 ## What still needs to be completed
 - Mobile Android/Kotlin app
-- Expanded admin analytics in the web UI
-- Further hardening of distributed sync for production-scale multi-region deployments
-- Optional external AI service integration beyond the current live recommendation heuristic
-- Additional role-based access policies beyond the current admin/user model
 
 ## Notes
 This project now supports a working login -> dashboard flow with reservations, notifications, and map visualization, but the full distributed architecture and mobile client are still future work.

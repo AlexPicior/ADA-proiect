@@ -105,7 +105,8 @@ function Dashboard() {
     if (!user) return;
 
     const baseUrl = getApiBaseUrl(region);
-    const stream = new EventSource(`${baseUrl}/api/stream?userId=${user.id}`);
+    const streamUrl = `${baseUrl}/api/stream?userId=${user.id}${user.token ? `&token=${encodeURIComponent(user.token)}` : ''}`;
+    const stream = new EventSource(streamUrl);
     const refreshHandler = (event) => {
       try {
         const payload = JSON.parse(event.data);
